@@ -18,17 +18,32 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Context } from '@deepseek-ai/cordis';
 /**
+ * The admitted Peer a WebServer route receives (structural: this plugin checks
+ * only the principal kind and keeps no build-time dependency on the webserver).
+ */
+export interface WebPeer {
+    readonly principal?: {
+        readonly kind?: string;
+    };
+}
+/**
  * Structural stand-in for `@deepseek-ai/dsh-host-webserver`'s WebRoute, kept
  * local so the plugin needs no build-time dependency on the webserver package
  * (the host resolves it at runtime from the profile). Matches the published
- * contract exactly: kind / path / handler.
+ * contract exactly: kind / path / handler / auth.
+ *
+ * dsh 0.4 made route admission explicit: `auth` defaults to `required`, and a
+ * handler that owns its response must also check the admitted Peer is the
+ * owner. This route handles configuration writes, so it requires both.
  */
 export interface WebRoute {
     kind: 'exact' | 'prefix';
     /** Absolute pathname, no trailing slash. */
     path: string;
+    /** Admission policy; omitted defaults to `required` in dsh 0.4. */
+    auth?: 'required';
     /** Owns the full response lifecycle. */
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: WebPeer) => void | Promise<void>;
 }
 /** The single route family path. */
 export declare const CONFIG_ROUTE = "/api/dsh-mem0/config";

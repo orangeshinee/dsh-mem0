@@ -130,7 +130,8 @@ pnpm smoke:tools    # 工具输出 schema 冒烟：真实服务器形状载荷�
 
 ## dsh 0.2 迁移（0.1.x → 0.2.0-rc.2 → 0.2.1-rc.3）
 
-本插件已适配 dsh **0.2.1-rc.3**（同时保留 0.2.0-rc.2 的迁移结论）。升级时踩到的断裂，改动前必读：
+本插件已适配 dsh **0.4.0-rc.1**（同时保留 0.2.x 的迁移结论；下面 0.2 迁移里的版本号是
+当时值，当前版本要求见「dsh 0.4.0-rc.1 更新」）。升级时踩到的断裂，改动前必读：
 
 1. **版本闸门会直接拒绝加载**。peerDependencies 与运行时大版本不符时，dsh 在 profile 启动
    时拒掉插件（`dsh plugin --profile web list` 会打出 "incompatible with dsh …"，并提示
@@ -195,7 +196,8 @@ pnpm smoke:tools    # 工具输出 schema 冒烟：真实服务器形状载荷�
    （3.18.1 没有这个方法），升级时注意同步。
 5. **未变、无需改**：`ctx.tools.register`（`ToolDefinition.output.{schema,render}` 已是强制项，
    本插件早已具备）、`systemPrompt.section({name,order,text})`、webServer 路由契约
-   `{kind,path,handler}`、`settings.describe/update/mutate` 三个方法签名。
+   `{kind,path,handler}`（0.4 起新增 `auth` 与 owner Peer 校验，见下节）、
+   `settings.describe/update/mutate` 三个方法签名。
 
 ## dsh 0.2.1-rc.3 更新（2026-10）
 
@@ -217,6 +219,44 @@ Electron 桌面版实际加载的 harness 从 0.2.0-rc.2 升到 **0.2.1-rc.3**�
 `settings/document-updated` 事件、`tools.register`、`systemPrompt.section`、`webServer.register`、
 `plugins.row.config` 槽位、`ctx.remote.$on`、`createSnapshotStore` 都仍在。
 
+## dsh 0.4.0-rc.1 更新（2026-12）
+
+Electron 桌面版实际加载的 harness 从 0.2.1-rc.3 升到 **0.4.0-rc.1**（以
+`app.asar/dsh/package.json` 或 `cordis_inspect` 的 `Runtime.getVersion` 为准；`dsh` CLI 自身
+版本可能仍旧）。这次踩到的断裂：
+
+1. **版本闸门**：0.4 的兼容性检查优先读 `engines.dsh`，存在时忽略 DSH peerDependencies。
+   本插件声明 `engines.dsh: "^0.4.0-rc.1"`；peerDependencies 同步到 `^0.4.0-rc.1`，
+   `@deepseek-ai/cordis` 升到 `~4.3.0`，运行时依赖 `@deepseek-ai/schemastery` 升到
+   `~3.21.0`（与 harness 同步；`.volatile()` 仍是 `Volatile<T>`，`get()` 返回快照值，
+   `resolveConfig` 的解包逻辑不变）。不要用 `allow-version` 豁免绕过。
+2. **WebServer 路由准入变了**：0.4 起 `webServer.register(route)` 的 `auth` 默认
+   `required`，handler 签名变为 `(req, res, peer?)`；直接管理响应的路由还必须检查
+   `peer?.principal.kind === 'owner'`（否则 LiveShare 等非 owner Peer 可能触达）。
+   本插件 `/api/dsh-mem0/config` 显式写 `auth: 'required'` + owner 校验，并保留
+   loopback + 同源围栏（双重防护）。`smoke:routes` 覆盖 owner / 非 owner / 无 peer 三种情况，
+   `smoke:apply` 断言路由带 `auth: 'required'`。
+3. **Client 半边**：`@deepseek-ai/dsh-client-store` 不再是 Node 包或启动图行，但仍由
+   `dsh-web-frontend` 的共享模块表提供，`require('@deepseek-ai/dsh-client-store')` 的
+   `createSnapshotStore` 可用；**不要**把它写进 `dsh.client.inject`（那里只放客户端包行，
+   本插件现为 `dsh-client-locale`、`dsh-api-remotes`），也不要新增为依赖。
+   `plugins.row.config`（keyed `<包名>#<行 id>`）、`ctx.slots.inject/register`、
+   `locale.register(ns, {zh,en})`、`ctx.remote.$on('settings/document-updated', ...)`、
+   React 19（本插件只用 `createElement`/`useState`，未用被移除 API）均可用。
+   卡片样式改为随组件渲染的 `<style>`（不再是 factory 顶层 `document.head` 副作用），
+   卸载/替换时随组件移除。
+4. **未变、无需改**：`ctx.tools.register`（仍是 `ToolDefinition`，走根注册表）、
+   `systemPrompt.section({name,order,text})`、`ctx.settings.configure({auto:false}, ctx.fiber)`、
+   `settings.describe/update/mutate`、`settings/document-updated` 转发事件。
+   升级指南中 `tool-registry-roots` 移除的是旧的 `register(tool, {when})` / `resolve()` 等
+   按 Agent 条件注册 API；本插件的无条件 `ctx.tools.register(tool)` 仍保留。
+5. **Node 版本**：0.4 的 DSH 自身要求 Node `^24.22.3 || >=26.13.1`（打包桌面版自带
+   24.22.3）；本插件的 `engines.node` 保留较宽范围以便离线构建/测试，真实运行由 DSH 的
+   Node 承担。
+6. **profile 修复**：应用升级可能再次把 `dsh-mem0` 从 desktop profile 的
+   `dsh.profile.bundles` / patch 行移除（`dependencies` 的 `link:` 保留）。用
+   `plugin_manager` 的 `set_bundle` / `install_bundle`（或 GUI 插件页）重新启用/装回即可。
+
 ## 安全红线
 
 - **凭据一律从环境变量读取，禁止硬编码**。真机脚本 `scripts/smoke.mjs` 和
@@ -226,8 +266,9 @@ Electron 桌面版实际加载的 harness 从 0.2.0-rc.2 升到 **0.2.1-rc.3**�
 - **历史密钥已清除**：2026-08 用 `git filter-repo` 重写过全部历史（旧 apiKey 与内网地址
   已替换为 `***REMOVED***`，reflog/gc 已深度清理）。旧密钥仍视为可能泄露——不要复用到别处，
   尽快在 mem0 dashboard 轮换。
-- 配置路由是 **loopback-only**（`isLoopbackRequest` 围栏，同源校验）——执行写入的端点不能
-  对 LAN 开放。新增路由必须带同样的围栏。
+- 配置路由是 **loopback-only**（`isLoopbackRequest` 围栏，同源校验）**且 owner-only**
+  （`auth: 'required'` + `peer.principal.kind === 'owner'`）——执行写入的端点不能对 LAN 或
+  非 owner Peer 开放。新增路由必须带同样的围栏。
 - 破坏性工具（删除/清空）先展示目标再执行，工具描述里已写明 confirm 要求，别弱化。
 - 工具输出不含 apiKey（`mem0_status` 只报认证状态）。
 

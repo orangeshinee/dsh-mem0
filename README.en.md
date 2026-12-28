@@ -48,7 +48,7 @@ The available sources:
 dsh plugin --profile desktop add github:orangeshinee/dsh-mem0
 
 # Option 1 (pinned version): v* tag on GitHub Releases, built by CI
-dsh plugin --profile desktop add github:orangeshinee/dsh-mem0#v0.2.2
+dsh plugin --profile desktop add github:orangeshinee/dsh-mem0#v0.3.0
 
 # Option 2: from npm after publishing (maintainer runs npm publish once)
 npm publish   # maintainer
@@ -74,7 +74,7 @@ publish a GitHub Release automatically: `pnpm build` → four offline smoke test
 Release, with auto-generated changelog.
 
 ```sh
-git tag v0.2.2 && git push origin v0.2.2
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag version must equal the `version` in `package.json` (CI fails
@@ -121,6 +121,7 @@ Settings are persisted by the dsh settings provider; changes to `baseUrl` /
 
 | Symptom | Cause and fix |
 |---|---|
+| After a dsh upgrade the plugin is marked incompatible or does not load at all | dsh 0.4 checks `engines.dsh` first (this plugin declares `^0.4.0-rc.1`). The app upgrade may also remove `dsh-mem0` from the desktop profile's `dsh.profile.bundles`: re-enable/reinstall it on the Plugins page, or let `plugin_manager` install it back into the `desktop` profile |
 | Installed, but **no `mem0_*` tools at all** | Usually the wrong profile. The desktop GUI runs `desktop`, not `web`: check with `dsh plugin --profile desktop list`. Installing into the wrong profile fails **completely silently**. Restart dsh afterwards |
 | dsh-mem0 shows up on the Plugins page but there is **no Configure entry** | dsh 0.2 configures plugins through the `plugins.row.config` slot (keyed `<package name>#<row id>`). Make sure the row `id` in `cordis.patch.yml`, the namespace in `src/config.ts` and the key in `client/client.cjs` all agree (they are all `dsh-mem0` here) |
 | A tool call fails with `... .replace is not a function` | dsh 0.2 hands `.volatile()` config fields a `Volatile<T>` reference rather than a bare value, so they must be read with `.get()`. This plugin unwraps them in `resolveConfig`; keep that logic if you touch it |
@@ -135,8 +136,9 @@ pnpm typecheck   # tsc --noEmit
 pnpm build       # outputs lib/ (ESM, sources in src/)
 ```
 
-The build output is multi-file ESM (`tsc`); runtime dependencies
-(`@deepseek-ai/dsh-*`) resolve from the host profile's `node_modules`.
+The build output is multi-file ESM (`tsc`); `@deepseek-ai/schemastery` is the
+only runtime dependency. `@deepseek-ai/dsh-*` packages are type-only references
+and are provided by the host at runtime.
 
 For agent-oriented development notes (code map, platform traps, security red
 lines), see [AGENTS.md](AGENTS.md).

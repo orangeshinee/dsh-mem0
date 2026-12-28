@@ -17,7 +17,10 @@
  * serves it at /plugins/dsh-mem0/client.js and calls
  * window.__ModuleLoader__.load({ id, factory }). It is plain JavaScript on
  * purpose — the package builds with tsc only (no bundler), and the loader
- * accepts any file that registers itself in this format.
+ * accepts any file that registers itself in this format. `react` comes from
+ * the shell's stage-one module table, and `@deepseek-ai/dsh-client-store` is a
+ * baseline module in that table (it is not a Node package or a boot-graph row,
+ * so it must not be listed in package.json's `dsh.client.inject`).
  *
  * Export discipline mirrors the host half: the /client surface carries only
  * the plugin contract (apply / inject); everything else stays internal.
@@ -503,14 +506,6 @@ window.__ModuleLoader__.load({
       '.mem0-btn-discard{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);background:transparent}' +
       '.mem0-btn-save{color:#fff;background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-brand-primary))}'
 
-    if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css="dsh-mem0/card.css"]') === null) {
-      const tag = document.createElement('style')
-      tag.dataset.plugin = 'dsh-mem0'
-      tag.dataset.pluginCss = 'dsh-mem0/card.css'
-      tag.textContent = CARD_CSS
-      document.head.appendChild(tag)
-    }
-
     // ------------------------------------------------------------- component
 
     /** One labelled text/number input row. */
@@ -672,6 +667,7 @@ window.__ModuleLoader__.load({
       return h(
         'li',
         { className: open ? 'mem0-card mem0-card-open' : 'mem0-card' },
+        h('style', { key: 'dsh-mem0-style' }, CARD_CSS),
         h(
           'button',
           {

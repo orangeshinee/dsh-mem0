@@ -256,6 +256,12 @@ assert.equal(card.useMem0Card((s) => s).dirty, false, 'toggling to the current v
 // Render the card body once to catch component-shape errors (stub React).
 const rendered = CardComponent({ t: (key) => key, ...card, useMem0Card: card.useMem0Card })
 assert.ok(rendered !== null && rendered !== undefined, 'card component renders')
+function containsCardStyle(node) {
+  if (!Array.isArray(node)) return false
+  if (node[0] === 'style' && typeof node[2] === 'string' && node[2].includes('.mem0-card')) return true
+  return node.some(containsCardStyle)
+}
+assert.ok(containsCardStyle(rendered), 'card renders its stylesheet with the component (no factory DOM side effect)')
 
 // Settings invalidation reloads the scope.
 await remoteHandlers[0][1]('dsh-mem0')

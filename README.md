@@ -42,7 +42,7 @@ dsh plugin --profile web add link:/path/to/dsh-mem0
 dsh plugin --profile desktop add github:orangeshinee/dsh-mem0
 
 # 方式一（指定版本）：对应 GitHub Releases 的 v* 标签，CI 自动打包
-dsh plugin --profile desktop add github:orangeshinee/dsh-mem0#v0.2.2
+dsh plugin --profile desktop add github:orangeshinee/dsh-mem0#v0.3.0
 
 # 方式二：npm 发布后安装（维护者先 npm publish 一次）
 npm publish   # 维护者操作
@@ -65,7 +65,7 @@ dsh plugin --profile desktop add link:$(pwd)
 并自动生成 changelog。
 
 ```sh
-git tag v0.2.2 && git push origin v0.2.2
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 标签版本必须与 `package.json` 的 `version` 一致（不一致 CI 会失败）；若仓库设置了
@@ -106,6 +106,7 @@ git tag v0.2.2 && git push origin v0.2.2
 
 | 症状 | 原因与处理 |
 |---|---|
+| 升级 dsh 后插件被标为 incompatible / 完全没有加载 | dsh 0.4 的兼容闸门优先读 `engines.dsh`（本插件已声明 `^0.4.0-rc.1`）。应用升级还可能把 `dsh-mem0` 从 desktop profile 的 `dsh.profile.bundles` 移除：在插件页重新启用/安装，或让 `plugin_manager` 重新装回 `desktop` profile |
 | 插件装好了，但**没有任何 `mem0_*` 工具** | 多半装错了 profile。桌面版 GUI 跑的是 `desktop`，不是 `web`：用 `dsh plugin --profile desktop list` 核对，装错会**完全静默**。改完 profile 后需重启 dsh |
 | 「插件」页能看到 dsh-mem0，但**没有「配置」入口** | dsh 0.2 的配置入口是 `plugins.row.config` 槽位（keyed `<包名>#<行 id>`）。确认 `cordis.patch.yml` 的行 `id`、`src/config.ts` 的命名空间、`client/client.cjs` 的 key 三处一致（本插件均为 `dsh-mem0`） |
 | 工具调用报 `... .replace is not a function` | dsh 0.2 的 `.volatile()` 配置字段是 `Volatile<T>` 引用对象而非裸值，须 `.get()` 取值。本插件已在 `resolveConfig` 中解包；若自行改动该函数请保留解包逻辑 |
@@ -120,8 +121,8 @@ pnpm typecheck   # tsc --noEmit
 pnpm build       # 输出 lib/（ESM，源码在 src/）
 ```
 
-构建产物为多文件 ESM（`tsc`），运行时依赖（`@deepseek-ai/dsh-*`）从宿主 profile 的
-`node_modules` 解析。
+构建产物为多文件 ESM（`tsc`），运行时依赖只有 `@deepseek-ai/schemastery`；
+`@deepseek-ai/dsh-*` 仅用于类型引用，运行时由宿主提供。
 
 面向 AI agent 的开发说明（代码地图、平台陷阱、安全红线）见 [AGENTS.md](AGENTS.md)。
 

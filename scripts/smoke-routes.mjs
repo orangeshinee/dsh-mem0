@@ -52,7 +52,10 @@ function fakeSettings(initialUser = { baseUrl: 'http://192.0.2.1:59888', apiKey:
 }
 
 /** Loopback same-origin req with a captured response. */
-function fakeExchange(settings, { method = 'GET', remote = '127.0.0.1', body, origin = 'http://127.0.0.1:3080' } = {}) {
+function fakeExchange(
+  settings,
+  { method = 'GET', remote = '127.0.0.1', body, origin = 'http://127.0.0.1:3080', peer = { principal: { kind: 'owner' } } } = {},
+) {
   const req = {
     method,
     socket: { remoteAddress: remote },
@@ -76,7 +79,8 @@ function fakeExchange(settings, { method = 'GET', remote = '127.0.0.1', body, or
     end(text) { payload = text },
   }
   const route = makeSettingsRoutes({ get: (name) => (name === 'settings' ? settings : undefined) })[0]
-  return { route, run: () => route.handler(req, res).then(() => ({ status, payload: JSON.parse(payload || 'null') })) }
+  const admittedPeer = peer === null ? undefined : peer
+  return { route, run: () => route.handler(req, res, admittedPeer).then(() => ({ status, payload: JSON.parse(payload || 'null') })) }
 }
 
 // ---------------------------------------------------------------- GET
@@ -93,6 +97,48 @@ const settings = fakeSettings()
   assert.equal('apiKey' in payload.user, false, 'apiKey literal is redacted from the user layer')
   assert.equal(payload.writable, true)
   assert.equal(payload.revision, 3)
+}
+
+// dsh 0.4 route admission: auth is explicit and the handler accepts only the owner Peer.
+{
+  const { route } = fakeExchange(settings)
+  assert.equal(route.auth, 'required', 'route must require authenticated admission')
+}
+{
+  const { run } = fakeExchange(settings, { peer: { principal: { kind: 'viewer' } } })
+  const { status, payload } = await run()
+  assert.equal(status, 403)
+  assert.match(payload.error, /owner access required/)
+}
+{
+  const { run } = fakeExchange(settings, { peer: null })
+  const { status, payload } = await run()
+  assert.equal(status, 403)
+  assert.match(payload.error, /owner access required/)
+}
+{
+  const guarded = fakeSettings()
+  const { run } = fakeExchange(guarded, {
+    method: 'POST',
+    body: { set: { timeoutMs: 30000 } },
+    peer: { principal: { kind: 'viewer' } },
+  })
+  const { status, payload } = await run()
+  assert.equal(status, 403)
+  assert.match(payload.error, /owner access required/)
+  assert.equal(guarded.calls.length, 0, 'non-owner POST writes nothing')
+}
+{
+  const guarded = fakeSettings()
+  const { run } = fakeExchange(guarded, {
+    method: 'POST',
+    body: { set: { timeoutMs: 30000 } },
+    peer: {},
+  })
+  const { status, payload } = await run()
+  assert.equal(status, 403)
+  assert.match(payload.error, /owner access required/)
+  assert.equal(guarded.calls.length, 0, 'malformed peer POST writes nothing')
 }
 
 // GET with no key -> apiKeyConfigured false.
@@ -190,7 +236,7 @@ const settings = fakeSettings()
       let status = 0
       let payload = ''
       const res = { writeHead(c) { status = c }, end(t) { payload = t } }
-      await r.handler(req, res)
+      await r.handler(req, res, { principal: { kind: 'owner' } })
       return { status, payload: JSON.parse(payload || 'null') }
     }
     return { route: r, run: exchange, makeReq }

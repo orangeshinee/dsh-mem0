@@ -22,17 +22,31 @@ import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { MEM0_SETTINGS_NAMESPACE } from './config.js'
 
 /**
+ * The admitted Peer a WebServer route receives (structural: this plugin checks
+ * only the principal kind and keeps no build-time dependency on the webserver).
+ */
+export interface WebPeer {
+  readonly principal?: { readonly kind?: string }
+}
+
+/**
  * Structural stand-in for `@deepseek-ai/dsh-host-webserver`'s WebRoute, kept
  * local so the plugin needs no build-time dependency on the webserver package
  * (the host resolves it at runtime from the profile). Matches the published
- * contract exactly: kind / path / handler.
+ * contract exactly: kind / path / handler / auth.
+ *
+ * dsh 0.4 made route admission explicit: `auth` defaults to `required`, and a
+ * handler that owns its response must also check the admitted Peer is the
+ * owner. This route handles configuration writes, so it requires both.
  */
 export interface WebRoute {
   kind: 'exact' | 'prefix'
   /** Absolute pathname, no trailing slash. */
   path: string
+  /** Admission policy; omitted defaults to `required` in dsh 0.4. */
+  auth?: 'required'
   /** Owns the full response lifecycle. */
-  handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+  handler: (req: IncomingMessage, res: ServerResponse, peer?: WebPeer) => void | Promise<void>
 }
 
 /** The single route family path. */
@@ -150,7 +164,14 @@ export function makeSettingsRoutes(ctx: Context): WebRoute[] {
     {
       kind: 'exact',
       path: CONFIG_ROUTE,
-      handler: async (req, res) => {
+      auth: 'required',
+      handler: async (req, res, peer) => {
+        // Configuration writes are owner-only: a non-owner Peer (for example a
+        // live-share viewer) must never reach them, even after admission.
+        if (peer?.principal?.kind !== 'owner') {
+          writeJson(res, 403, { error: 'forbidden: owner access required' })
+          return
+        }
         if (!isLoopbackRequest(req)) {
           writeJson(res, 403, { error: 'forbidden: loopback-only' })
           return
